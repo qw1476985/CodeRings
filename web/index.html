@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CodeRings 代码年轮</title>
+<style>
+  body{margin:0;background:#f6efe3;color:#4a3426;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+  header{margin:24px 0 8px;text-align:center}
+  select{font-size:16px;padding:4px 8px}
+  #tip{position:fixed;pointer-events:none;background:#4a3426;color:#fff;padding:4px 8px;border-radius:4px;font-size:13px;opacity:0}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin:8px;font-size:13px}
+  .legend span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:4px;background:var(--c);border-radius:2px}
+</style>
+</head>
+<body>
+<header><h1>🌳 CodeRings</h1><select id="repo"></select></header>
+<div class="legend" id="legend"></div>
+<svg id="chart" width="560" height="560"></svg>
+<div id="tip"></div>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script>
+const color = d3.scaleOrdinal()
+  .domain(["feat","fix","docs","refactor","test","chore","other"])
+  .range(["#7a9e3f","#c0583a","#d9a441","#5b7fa6","#9b6bb3","#8c7b6b","#b89c7d"]);
+const tip = d3.select("#tip");
+
+d3.json("data.json").then(data => {
+  d3.select("#legend").selectAll("span").data(data.types).join("span")
+    .style("--c", d => color(d)).text(d => d);
+  const sel = d3.select("#repo").on("change", e => draw(data.repos[e.target.value]));
+  sel.selectAll("option").data(data.repos).join("option")
+    .attr("value", (d,i) => i).text(d => `${d.name}（${d3.sum(d.rings, r => r.total)} 次提交）`);
+  if (data.repos.length) draw(data.repos[0]);
+});
+
+function draw(repo){
+  const svg = d3.select("#chart"), R = 260, core = 12;
+  svg.selectAll("*").remove();
+  const g = svg.append("g").attr("transform","translate(280,280)");
+  // 环厚度 ∝ sqrt(提交数)，至少 1.5px，表示停滞期的细纹
+  const w = repo.rings.map(r => 1.5 + Math.sqrt(r.total));
+  const k = (R - core) / d3.sum(w);
+  let inner = core;
+  g.append("circle").attr("r", core).attr("fill", "#8b5a2b");
+  repo.rings.forEach((ring, i) => {
+    const outer = inner + w[i] * k;
+    const main = Object.entries(ring.types).sort((a,b) => b[1]-a[1])[0][0];
+    g.append("path")
+      .attr("d", d3.arc().innerRadius(inner).outerRadius(outer).startAngle(0).endAngle(2*Math.PI))
+      .attr("fill", color(main)).attr("stroke", "#4a3426").attr("stroke-width", .4).attr("opacity", .9)
+      .on("mousemove", e => tip.style("opacity",1).style("left",e.clientX+12+"px").style("top",e.clientY+12+"px")
+        .html(`${ring.month}<br>${ring.total} 次提交<br>` +
+              Object.entries(ring.types).map(([t,n]) => `${t}: ${n}`).join("<br>")))
+      .on("mouseleave", () => tip.style("opacity",0));
+    inner = outer;
+  });
+  g.append("circle").attr("r", R).attr("fill","none").attr("stroke","#5c3b22").attr("stroke-width",6);
+}
+</script>
+</body>
+</html>
